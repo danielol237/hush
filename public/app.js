@@ -76,7 +76,14 @@ function reasonLabel(reason) {
 
 const app = document.getElementById('app');
 
+let inboxRefreshTimer = null;
+let inboxRefreshRunning = false;
+
 function screen(...nodes) {
+  if (inboxRefreshTimer) {
+    clearInterval(inboxRefreshTimer);
+    inboxRefreshTimer = null;
+  }
   // Drop falsy entries: conditional children are written as `cond ? node : null`
   // and appendChild(null) would render the string "null".
   app.replaceChildren(...nodes.filter(Boolean));
@@ -612,6 +619,49 @@ async function loadInbox(id, ownerToken) {
   }
 }
 
+function inboxSignature(data) {
+  return JSON.stringify({
+    open: data.box.open,
+    messages: data.messages.map((message) => [
+      message.id,
+      message.flagged,
+      message.text,
+      message.createdAt,
+    ]),
+  });
+}
+
+/**
+ * Keep an open inbox current without requiring the owner to press Refresh.
+ * Poll only while the tab is visible, and only redraw when its contents change.
+ * Push notifications remain optional; this also works on browsers that do not
+ * support Web Push.
+ */
+function startInboxAutoRefresh(id, ownerToken, initialSignature) {
+  if (inboxRefreshTimer) clearInterval(inboxRefreshTimer);
+  let signature = initialSignature;
+
+  inboxRefreshTimer = setInterval(async () => {
+    if (document.visibilityState !== 'visible' || inboxRefreshRunning) return;
+    inboxRefreshRunning = true;
+    try {
+      const data = await api(`/api/boxes/${encodeURIComponent(id)}/inbox`, {
+        method: 'POST',
+        body: { ownerToken },
+      });
+      const nextSignature = inboxSignature(data);
+      if (nextSignature !== signature) {
+        signature = nextSignature;
+        renderInbox(id, ownerToken, data);
+      }
+    } catch {
+      // A temporary network failure should not blank the inbox or stop polling.
+    } finally {
+      inboxRefreshRunning = false;
+    }
+  }, 15_000);
+}
+
 function renderInbox(id, ownerToken, { box, messages }) {
   const visible = messages.filter((m) => !m.flagged);
   const flagged = messages.filter((m) => m.flagged);
@@ -734,6 +784,7 @@ function renderInbox(id, ownerToken, { box, messages }) {
       text: 'Nobody can see who sent these — including us. The trade is that a cruel message cannot be traced, so use the delete button freely.',
     }),
   );
+  startInboxAutoRefresh(id, ownerToken, inboxSignature({ box, messages }));
 }
 
 function noteCard(boxId, ownerToken, message, flagged) {
