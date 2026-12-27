@@ -5,11 +5,9 @@
 [functions]
   node_bundler = "esbuild"
 
-[[redirects]]
-  from = "/api/*"
-  to = "/.netlify/functions/api/:splat"
-  status = 200
-  force = true
+# The API function is routed directly by its exported config.path.
+# Do not redirect /api/* to the default function URL as well: the function
+# is configured only for /api/* and is not available at that default URL.
 
 # Client-side routes: the app shell reads the id out of the path.
 [[redirects]]
