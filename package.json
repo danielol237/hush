@@ -5,8 +5,8 @@
   "description": "Anonymous message box. One link, no names, no accounts.",
   "type": "module",
   "scripts": {
-    "test": "node --test test/",
-    "test:coverage": "node --test --experimental-test-coverage test/"
+    "test": "node --test",
+    "test:coverage": "node --test --experimental-test-coverage"
   },
   "dependencies": {
     "@netlify/blobs": "^8.1.0",
